@@ -1,0 +1,65 @@
+name: deploy-vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Vercel CLI
+        run: npm i -g vercel@latest
+
+      - name: Link Vercel project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel link --yes --project second-hand-book-platform --token "$VERCEL_TOKEN"
+
+      - name: Set environment variables
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SB_URL: ${{ secrets.SUPABASE_URL }}
+          SB_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          for envname in production preview development; do
+            for k in SUPABASE_URL SUPABASE_ANON_KEY; do
+              vercel env rm "$k" "$envname" --yes --token "$VERCEL_TOKEN" >/dev/null 2>&1 || true
+            done
+            printf '%s' "$SB_URL" | vercel env add SUPABASE_URL "$envname" --token "$VERCEL_TOKEN"
+            printf '%s' "$SB_KEY" | vercel env add SUPABASE_ANON_KEY "$envname" --token "$VERCEL_TOKEN"
+          done
+
+      - name: Deploy to production
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          URL=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN" | tee deploy-url.txt | tail -n 1)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "部署地址：$URL"
+
+      - name: Attach custom domain
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DOMAIN: wangyang05.rangzijigenghao.online
+        run: |
+          PROJECT_ID=$(node -e "console.log(require('./.vercel/project.json').projectId)")
+          echo "projectId=$PROJECT_ID"
+          echo "--- 添加域名 ---"
+          curl -s -X POST "https://api.vercel.com/v10/projects/$PROJECT_ID/domains" \
+            -H "Authorization: Bearer $VERCEL_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d "{\"name\":\"$DOMAIN\"}"
+          echo
+          echo "--- 域名状态 ---"
+          curl -s "https://api.vercel.com/v9/projects/$PROJECT_ID/domains/$DOMAIN" \
+            -H "Authorization: Bearer $VERCEL_TOKEN"
+          echo
