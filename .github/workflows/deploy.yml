@@ -46,6 +46,14 @@ jobs:
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "部署地址：$URL"
 
+      - name: Smoke test
+        run: |
+          URL=$(tail -n 1 deploy-url.txt)
+          echo "首页：$(curl -s -o /tmp/index.html -w '%{http_code}' "$URL/")"
+          grep -o '<title>[^<]*</title>' /tmp/index.html || true
+          echo "健康检查：$(curl -s -w ' [%{http_code}]' "$URL/api/health")"
+          echo "列表接口：$(curl -s -w ' [%{http_code}]' "$URL/api/books?limit=2" | head -c 300)"
+
       - name: Attach custom domain
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
