@@ -1,0 +1,33 @@
+name: api-check
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: '站点地址'
+        required: false
+        default: 'https://second-hand-book-platform-sage.vercel.app'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Exercise API
+        run: |
+          B="${{ github.event.inputs.base }}"
+          echo "== health =="; curl -s -w ' [%{http_code}]\n' "$B/api/health"
+          echo "== list =="; curl -s "$B/api/books?limit=1" -o list.json -w '[%{http_code}]\n'; head -c 200 list.json; echo
+          echo "== detail 1 =="; curl -s -w ' [%{http_code}]\n' "$B/api/books/1" | head -c 300
+          echo "== post =="
+          curl -s -X POST "$B/api/books" -H 'Content-Type: application/json' \
+            -d '{"title":"接口自测书","author":"测试","price":9.9,"condition":"九成新","category":"其他","seller":"CI","contact":"x"}' \
+            -o post.json -w '[%{http_code}]\n'; cat post.json; echo
+          ID=$(node -e "try{console.log(require('./post.json').data.id)}catch(e){console.log('')}")
+          echo "new id=$ID"
+          echo "== patch status =="
+          curl -s -X PATCH "$B/api/books/$ID" -H 'Content-Type: application/json' -d '{"status":"已售"}' -w ' [%{http_code}]\n' | head -c 300
+          echo "== patch wants =="
+          curl -s -X PATCH "$B/api/books/$ID" -H 'Content-Type: application/json' -d '{"wants":2}' -w ' [%{http_code}]\n' | head -c 300
+          echo "== delete =="
+          curl -s -X DELETE "$B/api/books/$ID" -w ' [%{http_code}]\n'
+          echo "== list after =="; curl -s "$B/api/books" -o after.json -w '[%{http_code}]\n'; node -e "console.log('剩余',require('./after.json').data.length,'本')"
