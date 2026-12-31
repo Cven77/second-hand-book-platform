@@ -1,8 +1,8 @@
 name: deploy-vercel
 
+# 部署由 Vercel 的 Git 集成自动完成；这里的 CLI 部署仅在手动触发时运行
+# （需要有效的 VERCEL_TOKEN 仓库密钥，否则会报 No teams available）
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
