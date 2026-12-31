@@ -1,5 +1,12 @@
 const { createClient } = require('@supabase/supabase-js');
 
+/** 带超时的 fetch：数据库域名不可达时不要一直挂着，8 秒内给出结果 */
+function fetchWithTimeout(input, init = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 let cachedClient = null;
 let cachedSignature = '';
 
@@ -23,6 +30,7 @@ function getSupabase() {
   if (!cachedClient || cachedSignature !== signature) {
     cachedClient = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: fetchWithTimeout },
     });
     cachedSignature = signature;
   }

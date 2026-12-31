@@ -23,12 +23,26 @@ const EMPTY_FORM = {
 };
 
 async function request(url, options) {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
+  let res;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        ...options,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (e) {
+    // 网络层失败（断网、超时、跨域被拦）时 fetch 会直接抛异常，
+    // 不转换的话页面上会出现 "TypeError: fetch failed" 这种看不懂的英文
+    throw new Error(e.name === 'AbortError' ? '请求超时，请检查网络后重试' : '网络连接失败，请稍后重试');
+  }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || `请求失败（${res.status}）`);
+  if (!res.ok) throw new Error(body.error || `服务器暂时不可用（${res.status}），请稍后重试`);
   return body;
 }
 
@@ -328,12 +342,18 @@ export default function App() {
           </section>
         )}
 
-        {error && <div className="alert">{error}</div>}
+        {error && books.length > 0 && <div className="alert">{error}</div>}
 
         <section className="grid-wrap">
           {loading ? (
             <div className="skeleton-grid">
               {Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton-card" />)}
+            </div>
+          ) : error && books.length === 0 ? (
+            <div className="empty error-state">
+              <div className="empty-icon">⚠️</div>
+              <p>{error}</p>
+              <button className="btn primary" onClick={() => loadBooks()}>重新加载</button>
             </div>
           ) : books.length === 0 ? (
             <div className="empty">

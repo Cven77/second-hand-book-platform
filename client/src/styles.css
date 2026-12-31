@@ -412,3 +412,16 @@ body {
   .modal-cover { flex: 0 0 120px; width: 120px; height: 160px; }
   .card-actions .btn.small { padding: 0 7px; }
 }
+
+/* 加载失败提示：与“暂无数据”区分开，给出可点的重试 */
+.error-state .empty-icon {
+  filter: grayscale(0.2);
+}
+
+.error-state p {
+  color: var(--ink-soft, #5b5b52);
+}
+
+.error-state .btn {
+  margin-top: 14px;
+}

@@ -15,6 +15,24 @@ const handle = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).c
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
+/**
+ * 数据库层错误转成能看懂的中文提示。
+ * supabase-js 在域名解析失败、连接超时、项目被暂停时只会抛出 “TypeError: fetch failed”，
+ * 直接透给前端既看不懂，也会被误当成“没有数据”。
+ */
+function dbError(error, fallback = '数据库操作失败') {
+  const raw = (error && error.message) || '';
+  const isNetwork =
+    /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|AbortError|network/i.test(raw);
+  if (isNetwork) {
+    return fail(503, '数据库暂时连接不上，可能是项目被暂停或网络异常，请稍后重试');
+  }
+  if (/relation .* does not exist|42P01/i.test(raw)) {
+    return fail(503, '数据库表还没建好，请先在 Supabase 执行 supabase/init.sql');
+  }
+  return fail(500, raw ? `${fallback}：${raw}` : fallback);
+}
+
 function cleanText(value, max = MAX_TEXT) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
@@ -31,7 +49,8 @@ app.get('/api/health', handle(async (req, res) => {
   const supabase = getSupabase();
   const { error } = await supabase.from('books').select('id').limit(1);
   if (error) {
-    return res.status(503).json({ ok: false, message: '数据库连接失败：' + error.message });
+    const friendly = dbError(error);
+    return res.status(503).json({ ok: false, message: friendly.message });
   }
   res.json({ ok: true, message: '数据库连接正常' });
 }));
@@ -67,7 +86,7 @@ app.get('/api/books', handle(async (req, res) => {
   else query = query.order('created_at', { ascending: false });
 
   const { data, error } = await query;
-  if (error) throw fail(500, error.message);
+  if (error) throw dbError(error, '读取书籍列表失败');
   res.json({ data: data || [] });
 }));
 
@@ -119,7 +138,7 @@ app.post('/api/books', handle(async (req, res) => {
   };
 
   const { data, error } = await supabase.from('books').insert(row).select().single();
-  if (error) throw fail(500, error.message);
+  if (error) throw dbError(error, '发布失败');
   res.status(201).json({ data });
 }));
 
@@ -156,7 +175,7 @@ app.patch('/api/books/:id', handle(async (req, res) => {
     .select()
     .single();
 
-  if (error) throw fail(500, error.message);
+  if (error) throw dbError(error, '读取这本书失败');
   if (!data) throw fail(404, '这本书不存在或已被下架');
   res.json({ data });
 }));
@@ -168,7 +187,7 @@ app.delete('/api/books/:id', handle(async (req, res) => {
   if (!Number.isInteger(id) || id <= 0) throw fail(400, '书籍 id 不合法');
 
   const { error } = await supabase.from('books').delete().eq('id', id);
-  if (error) throw fail(500, error.message);
+  if (error) throw dbError(error, '下架失败');
   res.json({ ok: true });
 }));
 
